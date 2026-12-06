@@ -523,7 +523,7 @@ def resolve(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
     return {"type": "link", "url": url, "embed": "", "title": url}
 
 
-@plugin.action("open")
+@plugin.action("open_url")
 def open_url(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
     """用系统默认浏览器打开 B 站页面（插件 iframe 内无法直接播放）。"""
     lang = _lang(values or {}, ctx)

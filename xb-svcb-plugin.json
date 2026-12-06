@@ -1,7 +1,7 @@
 {
   "id": "com.xbsvcb.bili-tv",
   "name": "B 站电视",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "在插件里看电视节目单：B 站排行、番剧、电影、纪录片与直播，点一下用浏览器打开 B 站网页播放。只指向 B 站。创作者：3X科技 · DeepSeek（AI 协作）。",
   "author": "3X科技 · DeepSeek（AI 协作）",
   "runtime": "hybrid",
