@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>B 站电视</title>
+<style>
+  :root {
+    --bg: #06080f;
+    --panel: rgba(255, 255, 255, 0.045);
+    --panel-2: rgba(255, 255, 255, 0.075);
+    --line: rgba(255, 255, 255, 0.10);
+    --text: #eef4ff;
+    --muted: #93a2bd;
+    --pink: #fb7299;
+    --blue: #00a1d6;
+    --radius: 16px;
+    color-scheme: dark;
+    font-family: Inter, "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    color: var(--text);
+    background:
+      radial-gradient(1200px 600px at 8% -10%, rgba(251, 114, 153, .18), transparent 60%),
+      radial-gradient(1000px 520px at 96% 4%, rgba(0, 161, 214, .16), transparent 62%),
+      var(--bg);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .wrap { width: min(1360px, 100%); margin: 0 auto; padding: 22px 26px 60px; }
+
+  /* ---------- 顶栏 ---------- */
+  .top {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    padding: 14px 18px; border: 1px solid var(--line); border-radius: 18px;
+    background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+    backdrop-filter: blur(14px);
+  }
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-mark {
+    width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--pink), #ff9db6);
+    color: #1a0a11; font-weight: 900; font-size: 19px; letter-spacing: -1px;
+    box-shadow: 0 8px 24px rgba(251, 114, 153, .35);
+  }
+  .logo h1 { margin: 0; font-size: 19px; letter-spacing: .2px; }
+  .logo p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .search {
+    display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(0, 0, 0, .28);
+  }
+  .search input {
+    width: 240px; border: 0; outline: 0; background: transparent; color: var(--text);
+    padding: 6px 10px; font: inherit;
+  }
+  .search input::placeholder { color: var(--muted); }
+  select {
+    appearance: none; border: 1px solid var(--line); border-radius: 999px;
+    background: rgba(0, 0, 0, .28); color: var(--text); padding: 8px 12px; font: inherit; outline: none;
+  }
+  button {
+    border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2);
+    color: var(--text); font: inherit; font-weight: 600; padding: 8px 16px; cursor: pointer;
+    transition: transform .12s ease, border-color .12s ease, background .12s ease;
+  }
+  button:hover:not(:disabled) { border-color: var(--pink); transform: translateY(-1px); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary {
+    background: linear-gradient(135deg, var(--pink), #ff8fb0);
+    border-color: transparent; color: #1c0910;
+  }
+  .badge {
+    padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line);
+    color: var(--muted); font-size: 12px; white-space: nowrap;
+  }
+  .badge.is-host { color: #7ef0d0; border-color: rgba(126, 240, 208, .45); }
+
+  /* ---------- 分区条 ---------- */
+  .sections {
+    display: flex; gap: 8px; overflow-x: auto; padding: 16px 2px 4px; margin-top: 16px;
+    scrollbar-width: thin;
+  }
+  .sections::-webkit-scrollbar { height: 6px; }
+  .sections::-webkit-scrollbar-thumb { background: rgba(255,255,255,.14); border-radius: 999px; }
+  .chip {
+    flex: 0 0 auto; padding: 8px 15px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line); background: rgba(255, 255, 255, .04); color: var(--muted);
+    font-weight: 600; transition: all .15s ease; white-space: nowrap;
+  }
+  .chip:hover { color: var(--text); border-color: rgba(255, 255, 255, .28); }
+  .chip.is-active {
+    color: #1c0910; border-color: transparent;
+    background: linear-gradient(135deg, var(--pink), #ff9fbd);
+    box-shadow: 0 6px 18px rgba(251, 114, 153, .3);
+  }
+
+  /* ---------- 节目网格 ---------- */
+  .grid {
+    display: grid; gap: 16px; margin-top: 18px;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  }
+  .card {
+    position: relative; border: 1px solid var(--line); border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+    overflow: hidden; cursor: pointer; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+  }
+  .card:hover { transform: translateY(-3px); border-color: rgba(251, 114, 153, .55); box-shadow: 0 16px 30px rgba(0,0,0,.36); }
+  .thumb {
+    position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #0d1220;
+  }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .25s ease; }
+  .thumb img.is-loaded { opacity: 1; }
+  .thumb-fallback {
+    position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.28);
+    font-size: 26px; font-weight: 800; letter-spacing: 2px;
+  }
+  .tag {
+    position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 6px;
+    background: rgba(0, 0, 0, .68); font-size: 11px; font-variant-numeric: tabular-nums;
+  }
+  .tag.left { left: 8px; right: auto; }
+  .tag.live { background: linear-gradient(135deg, #ff4d6d, #fb7299); color: #fff; }
+  .card-body { padding: 10px 12px 12px; }
+  .card-title {
+    margin: 0; font-size: 13.5px; font-weight: 650; line-height: 1.45;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    min-height: 39px;
+  }
+  .card-meta { display: flex; gap: 12px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+  .card-meta span { display: inline-flex; align-items: center; gap: 4px; }
+  .card-rank {
+    position: absolute; left: 8px; top: 8px; min-width: 24px; height: 24px; padding: 0 6px;
+    border-radius: 8px; display: grid; place-items: center; font-size: 12px; font-weight: 800;
+    background: rgba(0, 0, 0, .6); color: #ffd479;
+  }
+
+  /* ---------- 状态 ---------- */
+  .state { padding: 44px 12px; text-align: center; color: var(--muted); }
+  .state strong { display: block; color: var(--text); margin-bottom: 6px; }
+  .skeleton {
+    border-radius: var(--radius); border: 1px solid var(--line); overflow: hidden;
+    background: linear-gradient(100deg, rgba(255,255,255,.04) 30%, rgba(255,255,255,.09) 50%, rgba(255,255,255,.04) 70%);
+    background-size: 220% 100%; animation: shimmer 1.25s infinite linear;
+  }
+  .skeleton .thumb { background: transparent; }
+  .skeleton .line { height: 12px; margin: 12px; border-radius: 6px; background: rgba(255,255,255,.10); }
+  .skeleton .line.short { width: 55%; }
+  @keyframes shimmer { from { background-position: 140% 0; } to { background-position: -40% 0; } }
+
+  /* ---------- 弹窗播放器 ---------- */
+  dialog.player {
+    border: 0; padding: 0; background: transparent; color: var(--text);
+    width: min(1180px, 94vw);
+  }
+  dialog.player::backdrop { background: rgba(2, 4, 10, .78); backdrop-filter: blur(4px); }
+  .player-card {
+    display: flex; flex-direction: column; gap: 0; overflow: hidden;
+    border: 1px solid var(--line); border-radius: 18px; background: #0a0e18;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .6);
+  }
+  .player-head {
+    display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+    border-bottom: 1px solid var(--line); background: rgba(255,255,255,.05);
+  }
+  .player-head h3 { margin: 0; font-size: 14px; font-weight: 650; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player-body { position: relative; aspect-ratio: 16 / 9; background: #000; }
+  .player-body iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .player-tip {
+    padding: 10px 16px; color: var(--muted); font-size: 12px;
+    border-top: 1px solid var(--line); display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
+  }
+  .player-tip .actions { margin-left: auto; display: flex; gap: 8px; }
+  .player-empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--muted); }
+
+  .footer { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: center; }
+  .toast-stack { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 60; }
+  .toast {
+    padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: rgba(12, 16, 26, .96); color: var(--text); font-size: 13px; max-width: 380px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.45); animation: pop .16s ease;
+  }
+  .toast.is-error { border-color: rgba(255, 110, 140, .6); color: #ffb9c8; }
+  @keyframes pop { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  @media (max-width: 720px) {
+    .wrap { padding: 14px 14px 44px; }
+    .search input { width: 150px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+    .card-title { font-size: 12.5px; min-height: 36px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo">
+      <div class="logo-mark">B</div>
+      <div>
+        <h1 id="pageTitle">B 站电视</h1>
+        <p id="pageDesc">只指向 B 站网页：排行 / 番剧 / 电影 / 纪录片 / 直播</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="badge" id="hostBadge">…</span>
+      <form class="search" id="searchForm">
+        <input id="searchInput" type="text" spellcheck="false" autocomplete="off">
+        <button type="submit" class="primary" id="searchBtn">打开</button>
+      </form>
+      <select id="langSelect" aria-label="Language">
+        <option value="zh">中文</option>
+        <option value="en">English</option>
+        <option value="ja">日本語</option>
+      </select>
+      <button id="refreshBtn" type="button">↻</button>
+    </div>
+  </header>
+
+  <nav class="sections" id="sectionBar"></nav>
+  <main id="grid" class="grid" aria-live="polite"></main>
+  <div id="stateBox" class="state" hidden></div>
+
+  <footer class="footer" id="footer"></footer>
+</div>
+
+<dialog class="player" id="playerDialog">
+  <div class="player-card">
+    <div class="player-head">
+      <h3 id="playerTitle">播放</h3>
+      <button id="playerClose" type="button">×</button>
+    </div>
+    <div class="player-body" id="playerBody">
+      <div class="player-empty" id="playerEmpty">…</div>
+    </div>
+    <div class="player-tip">
+      <span id="playerHint"></span>
+      <div class="actions">
+        <button id="playerOpen" type="button" class="primary">在浏览器打开</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast-stack" id="toastStack"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  const $ = function (id) { return document.getElementById(id); };
+  const dom = {
+    title: $('pageTitle'),
+    desc: $('pageDesc'),
+    badge: $('hostBadge'),
+    lang: $('langSelect'),
+    refresh: $('refreshBtn'),
+    searchForm: $('searchForm'),
+    searchInput: $('searchInput'),
+    searchBtn: $('searchBtn'),
+    sectionBar: $('sectionBar'),
+    grid: $('grid'),
+    stateBox: $('stateBox'),
+    footer: $('footer'),
+    dialog: $('playerDialog'),
+    playerTitle: $('playerTitle'),
+    playerBody: $('playerBody'),
+    playerEmpty: $('playerEmpty'),
+    playerHint: $('playerHint'),
+    playerOpen: $('playerOpen'),
+    playerClose: $('playerClose'),
+    toastStack: $('toastStack')
+  };
+
+  const LANGS = ['zh', 'en', 'ja'];
+  const state = {
+    hosted: false,
+    preview: false,
+    lang: 'zh',
+    labels: null,
+    sections: [],
+    current: 'all',
+    items: [],
+    loading: false,
+    currentUrl: '',
+    currentTitle: ''
+  };
+
+  function host() { return window.XBSVCB || null; }
+  function t(key) {
+    const table = (state.labels && state.labels.strings) || {};
+    return table[key] !== undefined ? String(table[key]) : key;
+  }
+
+  function toast(message, type) {
+    const node = document.createElement('div');
+    node.className = 'toast' + (type === 'error' ? ' is-error' : '');
+    node.textContent = String(message || '');
+    dom.toastStack.appendChild(node);
+    window.setTimeout(function () {
+      node.style.opacity = '0';
+      node.style.transition = 'opacity .2s ease';
+      window.setTimeout(function () { node.remove(); }, 220);
+    }, type === 'error' ? 5200 : 2600);
+  }
+
+  function setState(text, isError) {
+    if (!text) { dom.stateBox.hidden = true; dom.stateBox.textContent = ''; return; }
+    dom.stateBox.hidden = false;
+    dom.stateBox.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.textContent = isError ? t('error') : t('loading');
+    const span = document.createElement('span');
+    span.textContent = text;
+    dom.stateBox.appendChild(strong);
+    dom.stateBox.appendChild(span);
+  }
+
+  function renderSkeleton(count) {
+    dom.grid.innerHTML = '';
+    for (let i = 0; i < count; i += 1) {
+      const card = document.createElement('div');
+      card.className = 'skeleton';
+      const thumb = document.createElement('div');
+      thumb.className = 'thumb';
+      const line1 = document.createElement('div');
+      line1.className = 'line';
+      const line2 = document.createElement('div');
+      line2.className = 'line short';
+      card.appendChild(thumb);
+      card.appendChild(line1);
+      card.appendChild(line2);
+      dom.grid.appendChild(card);
+    }
+  }
+
+  function formatMeta(item) {
+    const parts = [];
+    if (item.author) parts.push(item.author);
+    if (item.views) parts.push(t('views') + ' ' + item.views);
+    return parts;
+  }
+
+  function renderCards(items) {
+    dom.grid.innerHTML = '';
+    items.forEach(function (item, index) {
+      const card = document.createElement('article');
+      card.className = 'card';
+      card.tabIndex = 0;
+      card.title = item.title || '';
+
+      const thumb = document.createElement('div');
+      thumb.className = 'thumb';
+      const fallback = document.createElement('div');
+      fallback.className = 'thumb-fallback';
+      fallback.textContent = 'B';
+      thumb.appendChild(fallback);
+      if (item.cover) {
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.alt = '';
+        img.addEventListener('load', function () { img.classList.add('is-loaded'); });
+        img.addEventListener('error', function () { img.remove(); });
+        img.src = String(item.cover);
+        thumb.appendChild(img);
+      }
+      if (item.duration) {
+        const tag = document.createElement('span');
+        tag.className = 'tag';
+        tag.textContent = item.duration;
+        thumb.appendChild(tag);
+      }
+      if (item.type === 'live') {
+        const liveTag = document.createElement('span');
+        liveTag.className = 'tag left live';
+        liveTag.textContent = t('live');
+        thumb.appendChild(liveTag);
+      } else if (index < 3) {
+        const rank = document.createElement('span');
+        rank.className = 'card-rank';
+        rank.textContent = String(index + 1);
+        thumb.appendChild(rank);
+      }
+      card.appendChild(thumb);
+
+      const body = document.createElement('div');
+      body.className = 'card-body';
+      const title = document.createElement('h3');
+      title.className = 'card-title';
+      title.textContent = item.title || item.id || '';
+      body.appendChild(title);
+
+      const meta = document.createElement('div');
+      meta.className = 'card-meta';
+      formatMeta(item).forEach(function (text) {
+        const span = document.createElement('span');
+        span.textContent = text;
+        meta.appendChild(span);
+      });
+      if (item.score) {
+        const span = document.createElement('span');
+        span.textContent = '★ ' + item.score;
+        meta.appendChild(span);
+      }
+      body.appendChild(meta);
+      card.appendChild(body);
+
+      const open = function () { void playItem(item); };
+      card.addEventListener('click', open);
+      card.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); }
+      });
+      dom.grid.appendChild(card);
+    });
+  }
+
+  async function callAction(action, values) {
+    if (!state.hosted || state.preview) throw new Error('preview');
+    const payload = Object.assign({}, values || {}, { lang: state.lang });
+    return host().runAction(action, payload);
+  }
+
+  async function loadSections() {
+    const data = await callAction('labels', {});
+    state.labels = data;
+    state.sections = Array.isArray(data.sections) ? data.sections : [];
+    if (data.plugin) {
+      dom.title.textContent = (data.page && data.page.title) || data.plugin.name || 'B 站电视';
+      dom.desc.textContent = (data.page && data.page.description) || data.plugin.description || '';
+    }
+    dom.footer.textContent = (data.strings && data.strings.credits) || '';
+    dom.searchInput.placeholder = (data.strings && data.strings.searchPlaceholder) || '';
+    dom.searchBtn.textContent = (data.strings && data.strings.search) || '打开';
+    dom.refresh.title = (data.strings && data.strings.refresh) || '刷新';
+    dom.playerOpen.textContent = (data.strings && data.strings.openBrowser) || '在浏览器打开';
+    dom.playerHint.textContent = (data.strings && data.strings.embedHint) || '';
+    renderSections();
+  }
+
+  function renderSections() {
+    dom.sectionBar.innerHTML = '';
+    state.sections.forEach(function (section) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip' + (section.id === state.current ? ' is-active' : '');
+      chip.textContent = section.label || section.id;
+      chip.addEventListener('click', function () {
+        if (state.current === section.id) return;
+        state.current = section.id;
+        renderSections();
+        void loadFeed();
+      });
+      dom.sectionBar.appendChild(chip);
+    });
+  }
+
+  async function loadFeed() {
+    if (!state.hosted || state.preview) return;
+    if (state.loading) return;
+    state.loading = true;
+    renderSkeleton(8);
+    setState('', false);
+    try {
+      const data = await callAction('feed', { section: state.current });
+      state.items = Array.isArray(data.items) ? data.items : [];
+      if (!state.items.length) {
+        dom.grid.innerHTML = '';
+        setState(t('empty'), false);
+      } else {
+        renderCards(state.items);
+        setState('', false);
+      }
+    } catch (error) {
+      dom.grid.innerHTML = '';
+      setState(error && error.message ? String(error.message) : String(error), true);
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  function openDialog() {
+    if (typeof dom.dialog.showModal === 'function') {
+      if (!dom.dialog.open) dom.dialog.showModal();
+    }
+  }
+
+  async function playItem(item) {
+    state.currentUrl = String(item.url || '');
+    state.currentTitle = String(item.title || '');
+    dom.playerTitle.textContent = state.currentTitle || 'B 站';
+    dom.playerBody.innerHTML = '';
+    openDialog();
+
+    let embedded = false;
+    if (item.embed) {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+      frame.setAttribute('allowfullscreen', 'true');
+      frame.referrerPolicy = 'no-referrer';
+      frame.src = String(item.embed);
+      dom.playerBody.appendChild(frame);
+      embedded = true;
+      window.setTimeout(function () {
+        if (!dom.dialog.open) return;
+        toast(t('embedHint'), 'info');
+      }, 2500);
+    }
+    if (!embedded) {
+      const empty = document.createElement('div');
+      empty.className = 'player-empty';
+      empty.textContent = t('embedHint');
+      dom.playerBody.appendChild(empty);
+    }
+  }
+
+  async function openInBrowser(url) {
+    if (!url) return;
+    try {
+      await callAction('open', { url: url });
+      toast(t('openBrowser') + ' ✓', 'info');
+    } catch (error) {
+      toast(error && error.message ? String(error.message) : String(error), 'error');
+    }
+  }
+
+  async function submitSearch(event) {
+    if (event) event.preventDefault();
+    const text = dom.searchInput.value.trim();
+    if (!text) return;
+    try {
+      const data = await callAction('resolve', { text: text });
+      dom.searchInput.value = '';
+      await playItem({
+        url: data.url,
+        embed: data.embed,
+        title: data.title || text,
+        type: data.type
+      });
+    } catch (error) {
+      toast(error && error.message ? String(error.message) : String(error), 'error');
+    }
+  }
+
+  function applyPreviewMode() {
+    state.preview = true;
+    dom.badge.textContent = '预览模式';
+    dom.grid.innerHTML = '';
+    setState('浏览器预览模式：需要在 XB-SVCB 插件页里打开。', false);
+  }
+
+  async function boot() {
+    const runtime = host();
+    state.hosted = Boolean(runtime && typeof runtime.runAction === 'function');
+    if (!state.hosted) { applyPreviewMode(); return; }
+    dom.badge.classList.add('is-host');
+    dom.badge.textContent = 'XB-SVCB';
+
+    try {
+      const ctx = await runtime.getContext();
+      const saved = await runtime.getStorage('lang', null);
+      if (typeof saved === 'string' && LANGS.indexOf(saved) >= 0) state.lang = saved;
+      dom.lang.value = state.lang;
+      if (ctx && ctx.themeVariables) {
+        Object.keys(ctx.themeVariables).forEach(function (key) {
+          if (/^--[A-Za-z0-9_-]+$/.test(key)) {
+            document.documentElement.style.setProperty(key, String(ctx.themeVariables[key]));
+          }
+        });
+      }
+    } catch (error) { /* 上下文拿不到也能继续 */ }
+
+    try {
+      await loadSections();
+      await loadFeed();
+    } catch (error) {
+      setState(error && error.message ? String(error.message) : String(error), true);
+    }
+  }
+
+  dom.lang.addEventListener('change', function () {
+    state.lang = dom.lang.value;
+    try {
+      const promise = host() && host().setStorage('lang', state.lang);
+      if (promise && typeof promise.catch === 'function') promise.catch(function () {});
+    } catch (error) { /* ignore */ }
+    void (async function () {
+      try {
+        await loadSections();
+        await loadFeed();
+      } catch (error) { /* ignore */ }
+    })();
+  });
+  dom.refresh.addEventListener('click', function () { void loadFeed(); });
+  dom.searchForm.addEventListener('submit', function (event) { void submitSearch(event); });
+  dom.playerOpen.addEventListener('click', function () { void openInBrowser(state.currentUrl); });
+  dom.playerClose.addEventListener('click', function () {
+    if (dom.dialog.open) dom.dialog.close();
+    dom.playerBody.innerHTML = '';
+  });
+  dom.dialog.addEventListener('click', function (event) {
+    if (event.target === dom.dialog) {
+      dom.dialog.close();
+      dom.playerBody.innerHTML = '';
+    }
+  });
+
+  void boot();
+})();
+</script>
+</body>
+</html>

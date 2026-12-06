@@ -1,0 +1,56 @@
+{
+  "id": "com.xbsvcb.bili-tv",
+  "name": "B 站电视",
+  "version": "1.0.0",
+  "description": "在插件里看电视节目单：B 站排行、番剧、电影、纪录片与直播，点一下用浏览器打开 B 站网页播放。只指向 B 站。创作者：3X科技 · DeepSeek（AI 协作）。",
+  "author": "3X科技 · DeepSeek（AI 协作）",
+  "runtime": "hybrid",
+  "python": {
+    "entry": "plugin.py"
+  },
+  "frontend": {
+    "entry": "dist/frontend/index.html"
+  },
+  "permissions": [
+    "python.execute",
+    "filesystem.data",
+    "network",
+    "process"
+  ],
+  "pages": [
+    {
+      "id": "screen",
+      "title": "B 站电视",
+      "description": "只指向 B 站网页：排行 / 番剧 / 电影 / 纪录片 / 直播，选好节目用浏览器播放。",
+      "fields": [],
+      "actions": []
+    }
+  ],
+  "actions": [
+    {
+      "id": "labels",
+      "label": "界面文案",
+      "type": "python",
+      "handler": "labels"
+    },
+    {
+      "id": "feed",
+      "label": "读取节目单",
+      "type": "python",
+      "handler": "feed"
+    },
+    {
+      "id": "resolve",
+      "label": "解析链接",
+      "type": "python",
+      "handler": "resolve"
+    },
+    {
+      "id": "open",
+      "label": "在浏览器打开",
+      "type": "python",
+      "handler": "open_url"
+    }
+  ],
+  "workflow": {}
+}
