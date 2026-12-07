@@ -26,25 +26,37 @@
 - 番剧/电影/纪录片：`api.bilibili.com/pgc/season/index/result`
 - 直播：`api.live.bilibili.com/room/v1/room/get_user_recommend`
 
-## 为什么播放要交给浏览器
+## 在插件里播放（本地代理）
 
-插件页面运行在宿主的 `sandbox="allow-scripts"` iframe 里（opaque origin），这个沙箱
-会**继承给页面里再嵌套的 iframe**，所以把 B 站播放器嵌进来时，它的脚本拿不到正常
-的 origin，播放器内部的鉴权和取流请求容易被浏览器拦掉。
+点节目卡片后，视频直接在插件内的播放器里播放，不再跳浏览器。
 
-因此本插件的策略是：
+实现方式：
 
-1. 先在内嵌窗口尝试播放（部分视频可以）；
-2. 不行就点「在浏览器打开」，用系统默认浏览器打开 `bilibili.com` 对应页面 —— 这条路永远可用。
+- 插件页面在宿主里是 sandbox=allow-scripts 的 iframe（没有 same-origin），
+  B 站官方播放器嵌不进来，所以改成**原生 <video> + 本地播放代理**；
+- 代理是插件自带的 server.py：只监听 127.0.0.1 的随机端口，替页面补上
+  Referer: https://www.bilibili.com/ 并透传 Range 请求（所以能拖动进度条）；
+- 普通视频（BV）B 站给的是 MP4 直链，代理和直连都能播；
+  番剧 / 电影（PGC）的 CDN 会校验 Referer，只有走代理才能播；
+- 代理只允许 B 站视频域名（*.bilivideo.com、*.bilibili.com 等），不是通用代理；
+- 画质：未登录时能拿到 **360P / 720P** 的 MP4；1080P 需要登录（当前版本不读登录态）。
 
-插件页面不会绕过沙箱，也不做任何破解或去广告行为。
+支持情况：
+
+| 内容 | 插件内播放 |
+| --- | --- |
+| 普通视频（BV，排行榜/分区） | ✅ 360P / 720P |
+| 番剧 / 电影 / 纪录片（免费集） | ✅ 一般 360P |
+| 需要大会员或付费的内容 | ⚠️ 会提示拿不到地址，可点「在浏览器打开」 |
+| 直播 | ⚠️ 直播是 FLV/HLS，插件内暂不支持，建议浏览器观看 |
 
 ## 文件
 
 ```text
 xb-svcb-bili-tv/
 ├─ xb-svcb-plugin.json        清单（runtime = hybrid）
-├─ plugin.py                  后端动作：labels / feed / resolve / open
+├─ plugin.py                  后端动作：labels / feed / resolve / play / open
+├─ server.py                  本地播放代理（127.0.0.1，补 Referer + 透传 Range）
 ├─ dist/frontend/index.html   电视墙页面（原生 HTML/CSS/JS，无构建）
 └─ README.md
 ```
@@ -78,6 +90,13 @@ xb-svcb-bili-tv/
 - 只在有网的环境下有用；离线时页面会提示加载失败。
 
 ## 更新记录
+
+**2.0.0（插件内播放）**
+
+- 改成插件内播放：页面用原生 <video>，插件自带本地代理 server.py 补 Referer、透传 Range；
+- 普通视频 360P / 720P、免费番剧可在插件内直接看，支持拖动进度条与多段自动连播；
+- 新增 play 动作；接口请求加 buvid cookie 与 412 限流重试；
+- 拿不到地址（大会员/付费）时给出提示并保留「在浏览器打开」兜底。
 
 **1.0.1**
 

@@ -177,6 +177,9 @@
   }
   .player-tip .actions { margin-left: auto; display: flex; gap: 8px; }
   .player-empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--muted); }
+  .player-video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
+  .quality-wrap { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  .quality-select { min-height: 28px; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0,0,0,.3); color: var(--text); font: inherit; font-size: 12px; }
 
   .footer { margin-top: 30px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; text-align: center; }
   .toast-stack { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 60; }
@@ -235,12 +238,17 @@
       <button id="playerClose" type="button">×</button>
     </div>
     <div class="player-body" id="playerBody">
-      <div class="player-empty" id="playerEmpty">…</div>
+      <video id="playerVideo" class="player-video" controls playsinline preload="metadata"></video>
+      <div class="player-empty" id="playerEmpty" hidden>…</div>
     </div>
     <div class="player-tip">
       <span id="playerHint"></span>
+      <label class="quality-wrap">
+        <span id="qualityLabel">清晰度</span>
+        <select id="qualitySelect" class="quality-select"></select>
+      </label>
       <div class="actions">
-        <button id="playerOpen" type="button" class="primary">在浏览器打开</button>
+        <button id="playerOpen" type="button">在浏览器打开</button>
       </div>
     </div>
   </div>
@@ -269,6 +277,9 @@
     dialog: $('playerDialog'),
     playerTitle: $('playerTitle'),
     playerBody: $('playerBody'),
+    video: $('playerVideo'),
+    qualitySelect: $('qualitySelect'),
+    qualityLabel: $('qualityLabel'),
     playerEmpty: $('playerEmpty'),
     playerHint: $('playerHint'),
     playerOpen: $('playerOpen'),
@@ -287,7 +298,12 @@
     items: [],
     loading: false,
     currentUrl: '',
-    currentTitle: ''
+    currentTitle: '',
+    playItem: null,
+    playSegments: [],
+    playIndex: 0,
+    playQn: 64,
+    playToken: 0
   };
 
   function host() { return window.XBSVCB || null; }
@@ -438,7 +454,7 @@
     dom.searchBtn.textContent = (data.strings && data.strings.search) || '打开';
     dom.refresh.title = (data.strings && data.strings.refresh) || '刷新';
     dom.playerOpen.textContent = (data.strings && data.strings.openBrowser) || '在浏览器打开';
-    dom.playerHint.textContent = (data.strings && data.strings.embedHint) || '';
+    dom.playerHint.textContent = '';
     renderSections();
   }
 
@@ -489,33 +505,90 @@
     }
   }
 
+  function showPlayerMessage(text) {
+    dom.playerEmpty.hidden = false;
+    dom.playerEmpty.textContent = String(text || '');
+    dom.video.style.display = 'none';
+  }
+
+  function hidePlayerMessage() {
+    dom.playerEmpty.hidden = true;
+    dom.playerEmpty.textContent = '';
+    dom.video.style.display = '';
+  }
+
+  function renderQualityOptions(data) {
+    const qualities = Array.isArray(data && data.qualities) ? data.qualities : [];
+    dom.qualitySelect.innerHTML = '';
+    qualities.forEach(function (item) {
+      const option = document.createElement('option');
+      option.value = String(item.qn);
+      option.textContent = String(item.label || item.qn);
+      if (Number(item.qn) === Number(data.quality)) option.selected = true;
+      dom.qualitySelect.appendChild(option);
+    });
+    dom.qualityLabel.textContent = t('playQuality');
+  }
+
+  async function playSegmentAt(index) {
+    const segments = state.playSegments;
+    if (!segments.length) return;
+    if (index >= segments.length) {
+      state.playIndex = 0;
+      return;
+    }
+    state.playIndex = index;
+    dom.video.src = String(segments[index].url);
+    try {
+      await dom.video.play();
+    } catch (error) {
+      /* 自动播放被拦时不报错，让用户点播放键 */
+    }
+  }
+
+  async function resolveAndPlay(item) {
+    const token = ++state.playToken;
+    showPlayerMessage(t('loading'));
+    let data;
+    try {
+      data = await callAction('play', {
+        bvid: item.bvid || '',
+        ep_id: item.ep_id || '',
+        qn: state.playQn
+      });
+    } catch (error) {
+      if (token !== state.playToken) return;
+      showPlayerMessage(error && error.message ? String(error.message) : String(error));
+      return;
+    }
+    if (token !== state.playToken) return;
+    state.playSegments = Array.isArray(data.segments) ? data.segments : [];
+    if (!state.playSegments.length) {
+      showPlayerMessage(t('playVideoError'));
+      return;
+    }
+    hidePlayerMessage();
+    renderQualityOptions(data);
+    if (data.title) dom.playerTitle.textContent = String(data.title);
+    state.playItem = item;
+    await playSegmentAt(0);
+  }
+
   async function playItem(item) {
     state.currentUrl = String(item.url || '');
     state.currentTitle = String(item.title || '');
     dom.playerTitle.textContent = state.currentTitle || 'B 站';
-    dom.playerBody.innerHTML = '';
+    state.playSegments = [];
+    state.playIndex = 0;
+    dom.video.pause();
+    dom.video.removeAttribute('src');
+    dom.video.load();
     openDialog();
-
-    let embedded = false;
-    if (item.embed) {
-      const frame = document.createElement('iframe');
-      frame.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
-      frame.setAttribute('allowfullscreen', 'true');
-      frame.referrerPolicy = 'no-referrer';
-      frame.src = String(item.embed);
-      dom.playerBody.appendChild(frame);
-      embedded = true;
-      window.setTimeout(function () {
-        if (!dom.dialog.open) return;
-        toast(t('embedHint'), 'info');
-      }, 2500);
+    if (!item.bvid && !item.ep_id) {
+      showPlayerMessage(t('embedHint'));
+      return;
     }
-    if (!embedded) {
-      const empty = document.createElement('div');
-      empty.className = 'player-empty';
-      empty.textContent = t('embedHint');
-      dom.playerBody.appendChild(empty);
-    }
+    await resolveAndPlay(item);
   }
 
   async function openInBrowser(url) {
@@ -538,6 +611,8 @@
       await playItem({
         url: data.url,
         embed: data.embed,
+        bvid: data.bvid || '',
+        ep_id: data.ep_id || '',
         title: data.title || text,
         type: data.type
       });
@@ -598,15 +673,39 @@
   dom.refresh.addEventListener('click', function () { void loadFeed(); });
   dom.searchForm.addEventListener('submit', function (event) { void submitSearch(event); });
   dom.playerOpen.addEventListener('click', function () { void openInBrowser(state.currentUrl); });
+  function stopPlayback() {
+    try { dom.video.pause(); } catch (error) { /* ignore */ }
+    dom.video.removeAttribute('src');
+    try { dom.video.load(); } catch (error) { /* ignore */ }
+    state.playSegments = [];
+    state.playIndex = 0;
+    state.playToken += 1;
+  }
+
   dom.playerClose.addEventListener('click', function () {
+    stopPlayback();
     if (dom.dialog.open) dom.dialog.close();
-    dom.playerBody.innerHTML = '';
   });
   dom.dialog.addEventListener('click', function (event) {
     if (event.target === dom.dialog) {
+      stopPlayback();
       dom.dialog.close();
-      dom.playerBody.innerHTML = '';
     }
+  });
+
+  dom.video.addEventListener('ended', function () {
+    if (state.playIndex + 1 < state.playSegments.length) {
+      void playSegmentAt(state.playIndex + 1);
+    }
+  });
+  dom.video.addEventListener('error', function () {
+    if (!dom.video.getAttribute('src')) return;
+    showPlayerMessage(t('playVideoError'));
+  });
+  dom.qualitySelect.addEventListener('change', function () {
+    const qn = Number(dom.qualitySelect.value) || 64;
+    state.playQn = qn;
+    if (state.playItem) void resolveAndPlay(state.playItem);
   });
 
   void boot();

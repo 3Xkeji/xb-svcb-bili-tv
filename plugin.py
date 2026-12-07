@@ -18,6 +18,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import sys
 import urllib.error
 import urllib.parse
@@ -200,10 +201,44 @@ _MSG: dict[str, dict[str, str]] = {
     },
 }
 
+_MSG_PLAY: dict[str, dict[str, str]] = {
+    "zh": {
+        "play.proxy_down": "本地播放代理没有启动成功：{error}。可以点“在浏览器打开”。",
+        "play.no_target": "这条内容没有可播放的 ID。",
+        "play.need_login": "这条内容需要登录或大会员才能播放（只能拿到 360P/预览）。",
+        "play.failed": "拿不到播放地址：{error}",
+        "play.quality": "清晰度",
+        "play.segment": "第 {index}/{total} 段",
+        "play.video_error": "播放失败，可能是链接过期或网络中断；刷新重试，或点“在浏览器打开”。",
+    },
+    "en": {
+        "play.proxy_down": "The local playback proxy did not start: {error}. You can still use “Open in browser”.",
+        "play.no_target": "This item has no playable ID.",
+        "play.need_login": "This video needs a signed-in account or premium membership (only 360P/preview is available).",
+        "play.failed": "Could not get a playback URL: {error}",
+        "play.quality": "Quality",
+        "play.segment": "Part {index}/{total}",
+        "play.video_error": "Playback failed (expired URL or network issue). Retry, or use “Open in browser”.",
+    },
+    "ja": {
+        "play.proxy_down": "ローカル再生プロキシを起動できませんでした：{error}。「ブラウザーで開く」も使えます。",
+        "play.no_target": "この項目には再生可能な ID がありません。",
+        "play.need_login": "この動画はログインまたはプレミアム会員が必要です（360P／プレビューのみ）。",
+        "play.failed": "再生 URL を取得できませんでした：{error}",
+        "play.quality": "画質",
+        "play.segment": "{index}/{total} 番目",
+        "play.video_error": "再生に失敗しました（URL の期限切れまたは通信エラー）。再試行するか「ブラウザーで開く」を使ってください。",
+    },
+}
+
+for _play_lang, _play_table in _MSG_PLAY.items():
+    _MSG.setdefault(_play_lang, {}).update(_play_table)
+
 _UI_STRINGS = (
     "refresh", "openBrowser", "play", "loading", "empty", "error", "searchPlaceholder",
     "search", "views", "danmaku", "author", "section", "onlyBilibili", "openFailed",
     "episodes", "score", "live", "people", "embedHint", "credits", "hosted", "previewBadge",
+    "playQuality", "segment",
 )
 
 
@@ -223,17 +258,66 @@ def _lang(values: dict[str, Any] | None, ctx: PluginContext) -> str:
     return lang
 
 
-def _get_json(url: str) -> dict[str, Any]:
-    request = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Referer": REFERER,
-            "Accept": "application/json, text/plain, */*",
-        },
-    )
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        payload = response.read().decode("utf-8", errors="replace")
+_COOKIE_CACHE: dict[str, str] = {"value": ""}
+
+
+def _buvid_cookie() -> str:
+    """B 站对无 cookie 的请求更容易返回 412，这里取一次 buvid 并缓存。"""
+    if _COOKIE_CACHE["value"]:
+        return _COOKIE_CACHE["value"]
+    try:
+        request = urllib.request.Request(
+            "https://api.bilibili.com/x/frontend/finger/spi",
+            headers={"User-Agent": USER_AGENT, "Referer": REFERER, "Accept": "application/json, text/plain, */*"},
+        )
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            data = json.loads(response.read().decode("utf-8", errors="replace"))
+        body = data.get("data") or {}
+        b3 = str(body.get("b_3") or "")
+        b4 = str(body.get("b_4") or "")
+        if b3:
+            _COOKIE_CACHE["value"] = f"buvid3={b3}; buvid4={b4}"
+    except Exception:  # noqa: BLE001 - 拿不到 cookie 也要能继续
+        pass
+    return _COOKIE_CACHE["value"]
+
+
+def _get_json(url: str, retries: int = 2) -> dict[str, Any]:
+    cookie = _buvid_cookie()
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Referer": REFERER,
+        "Origin": "https://www.bilibili.com",
+        "Accept": "application/json, text/plain, */*",
+    }
+    if cookie:
+        headers["Cookie"] = cookie
+
+    last_error: Exception | None = None
+    for attempt in range(retries + 1):
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+                payload = response.read().decode("utf-8", errors="replace")
+            break
+        except urllib.error.HTTPError as exc:
+            last_error = exc
+            # 412 / 429 是 B 站的频率限制，等一下再试一次
+            if exc.code in (412, 429) and attempt < retries:
+                time.sleep(0.6 + attempt * 0.6)
+                continue
+            if exc.code in (412, 429):
+                raise RuntimeError(f"B 站接口限流（{exc.code}），请稍后再试") from exc
+            raise
+        except urllib.error.URLError as exc:
+            last_error = exc
+            if attempt < retries:
+                time.sleep(0.4)
+                continue
+            raise
+    else:  # pragma: no cover - 循环里的 break/raise 已覆盖
+        raise RuntimeError(str(last_error) if last_error else "B 站接口请求失败")
+
     try:
         data = json.loads(payload)
     except ValueError as exc:
@@ -316,6 +400,8 @@ def _rank_items(rid: int) -> list[dict[str, Any]]:
                 "score": "",
                 "episodes": "",
                 "url": f"https://www.bilibili.com/video/{bvid}",
+                "bvid": bvid,
+                "ep_id": "",
                 "embed": f"https://player.bilibili.com/player.html?bvid={bvid}&page=1&autoplay=1",
             }
         )
@@ -368,6 +454,8 @@ def _pgc_items(season_type: int) -> list[dict[str, Any]]:
                 "score": str(item.get("score") or ""),
                 "episodes": str(item.get("index_show") or ""),
                 "url": link,
+                "bvid": "",
+                "ep_id": ep_id,
                 "embed": (
                     f"https://player.bilibili.com/player.html?ep_id={ep_id}&autoplay=1"
                     if ep_id
@@ -406,6 +494,8 @@ def _live_items() -> list[dict[str, Any]]:
                 "score": "",
                 "episodes": "",
                 "url": f"https://live.bilibili.com/{room_id}",
+                "bvid": "",
+                "ep_id": "",
                 "embed": f"https://live.bilibili.com/{room_id}",
             }
         )
@@ -435,6 +525,7 @@ def labels(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
         "fields": [],
         "actions": [],
         "strings": {name: _t(lang, f"ui.strings.{name}") for name in _UI_STRINGS},
+        "playback": "local-proxy",
         "sections": sections,
         "allowedHosts": list(ALLOWED_HOSTS),
     }
@@ -490,6 +581,8 @@ def resolve(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
         return {
             "type": "video",
             "url": f"https://www.bilibili.com/video/{bvid}",
+            "bvid": bvid,
+            "ep_id": "",
             "embed": f"https://player.bilibili.com/player.html?bvid={bvid}&page=1&autoplay=1",
             "title": bvid,
         }
@@ -502,6 +595,8 @@ def resolve(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
         return {
             "type": "video",
             "url": f"https://www.bilibili.com/video/{bvid}",
+            "bvid": bvid,
+            "ep_id": "",
             "embed": f"https://player.bilibili.com/player.html?bvid={bvid}&page=1&autoplay=1",
             "title": bvid,
         }
@@ -511,6 +606,8 @@ def resolve(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
         return {
             "type": "pgc",
             "url": url,
+            "bvid": "",
+            "ep_id": ep,
             "embed": f"https://player.bilibili.com/player.html?ep_id={ep}&autoplay=1",
             "title": f"ep{ep}",
         }
@@ -546,3 +643,154 @@ def open_url(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
 def on_enable(ctx: PluginContext) -> None:
     ctx.config.setdefault("lang", "zh")
     ctx.save_config()
+
+
+# ===================================================== 插件内播放（本地代理）
+#
+# 页面在 sandbox iframe 里没法直接嵌 B 站播放器；这里起一个只监听 127.0.0.1
+# 的小代理，替页面补 Referer 并转发 Range，页面用原生 <video> 播放。
+
+PROXY_HOST = "127.0.0.1"
+_QN_OPTIONS = ((32, "360P"), (64, "720P"))
+
+
+def _proxy_state_path(ctx: PluginContext) -> Path:
+    return ctx.data_dir / "proxy.json"
+
+
+def _read_proxy_state(ctx: PluginContext) -> dict[str, Any]:
+    try:
+        data = json.loads(_proxy_state_path(ctx).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _proxy_alive(port: int) -> bool:
+    if not port:
+        return False
+    try:
+        with urllib.request.urlopen(f"http://{PROXY_HOST}:{port}/health", timeout=2.0) as response:
+            return response.status == 200
+    except Exception:  # noqa: BLE001 - 探测失败就当没起来
+        return False
+
+
+def _ensure_proxy(ctx: PluginContext, lang: str) -> int:
+    state = _read_proxy_state(ctx)
+    port = int(state.get("port") or 0)
+    if port and _proxy_alive(port):
+        return port
+    script = ctx.plugin_dir / "server.py"
+    if not script.is_file():
+        raise RuntimeError(_t(lang, "play.proxy_down", error="server.py missing"))
+    port_file = _proxy_state_path(ctx)
+    try:
+        port_file.unlink()
+    except OSError:
+        pass
+    python = getattr(ctx, "python_executable", None) or sys.executable
+    try:
+        subprocess.Popen(
+            [str(python), "-B", str(script), "--port-file", str(port_file)],
+            cwd=str(ctx.data_dir),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+            close_fds=True,
+        )
+    except OSError as exc:
+        raise RuntimeError(_t(lang, "play.proxy_down", error=str(exc))) from exc
+    for _ in range(50):
+        time.sleep(0.2)
+        state = _read_proxy_state(ctx)
+        port = int(state.get("port") or 0)
+        if port and _proxy_alive(port):
+            return port
+    raise RuntimeError(_t(lang, "play.proxy_down", error="timeout"))
+
+
+def _view_info(bvid: str) -> dict[str, Any]:
+    data = _get_json(
+        "https://api.bilibili.com/x/web-interface/view?" + urllib.parse.urlencode({"bvid": bvid})
+    )
+    if data.get("code") != 0:
+        raise RuntimeError(f"view {data.get('code')}: {data.get('message') or ''}")
+    return data.get("data") or {}
+
+
+def _playurl_ugc(bvid: str, cid: str, qn: int) -> dict[str, Any]:
+    query = urllib.parse.urlencode(
+        {"bvid": bvid, "cid": cid, "fnval": 0, "fnver": 0, "fourk": 0, "qn": qn, "platform": "html5", "high_quality": 1}
+    )
+    data = _get_json("https://api.bilibili.com/x/player/playurl?" + query)
+    return data
+
+
+def _playurl_pgc(ep_id: str, qn: int) -> dict[str, Any]:
+    query = urllib.parse.urlencode({"ep_id": ep_id, "fnval": 0, "fnver": 0, "fourk": 0, "qn": qn})
+    data = _get_json("https://api.bilibili.com/pgc/player/web/playurl?" + query)
+    return data
+
+
+def _quality_label(qn: int) -> str:
+    for value, label in _QN_OPTIONS:
+        if value == qn:
+            return label
+    return f"{qn}P"
+
+
+@plugin.action("play")
+def play(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
+    lang = _lang(values or {}, ctx)
+    ctx.save_config()
+    bvid = str(values.get("bvid") or "").strip()
+    ep_id = str(values.get("ep_id") or "").strip()
+    raw_qn = str(values.get("qn") or "64").strip()
+    try:
+        qn = int(raw_qn)
+    except ValueError:
+        qn = 64
+    if qn not in (32, 64):
+        qn = 64
+    if not bvid and not ep_id:
+        raise ValueError(_t(lang, "play.no_target"))
+
+    title = ""
+    duration_ms = 0
+    if bvid:
+        info = _view_info(bvid)
+        cid = str(info.get("cid") or "")
+        title = str(info.get("title") or "")
+        duration_ms = int(info.get("duration") or 0) * 1000
+        payload = _playurl_ugc(bvid, cid, qn)
+    else:
+        payload = _playurl_pgc(ep_id, qn)
+
+    code = payload.get("code")
+    body = payload.get("data") or payload.get("result") or {}
+    if code != 0:
+        raise RuntimeError(_t(lang, "play.failed", error=f"{code}: {payload.get('message') or ''}"))
+    durl = body.get("durl") or []
+    if not durl:
+        raise RuntimeError(_t(lang, "play.need_login"))
+
+    port = _ensure_proxy(ctx, lang)
+    base = f"http://{PROXY_HOST}:{port}/stream?u="
+    segments = [
+        {"url": base + urllib.parse.quote(str(item.get("url") or ""), safe=""), "size": int(item.get("size") or 0)}
+        for item in durl
+        if item.get("url")
+    ]
+    actual_qn = int(body.get("quality") or qn)
+    return {
+        "title": title,
+        "duration_ms": duration_ms,
+        "quality": actual_qn,
+        "quality_label": _quality_label(actual_qn),
+        "qualities": [{"qn": value, "label": label} for value, label in _QN_OPTIONS],
+        "segments": segments,
+        "count": len(segments),
+        "proxy_port": port,
+    }
