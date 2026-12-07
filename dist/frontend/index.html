@@ -176,6 +176,24 @@
     border-top: 1px solid var(--line); display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
   }
   .player-tip .actions { margin-left: auto; display: flex; gap: 8px; }
+
+  .account-btn { display: inline-flex; align-items: center; gap: 8px; }
+  .account-face { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; background: var(--panel-2); }
+  dialog.account { border: 0; padding: 0; background: transparent; color: var(--text); width: min(520px, 92vw); }
+  dialog.account::backdrop { background: rgba(2, 4, 10, .78); backdrop-filter: blur(4px); }
+  .account-card { display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 18px; border: 1px solid var(--line); background: #0a0e18; }
+  .account-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .account-head h3 { margin: 0; font-size: 15px; }
+  .account-body { display: grid; gap: 10px; color: var(--muted); font-size: 13px; }
+  .account-body textarea { min-height: 92px; }
+  .account-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+  .account-user { display: flex; align-items: center; gap: 12px; }
+  .account-user img { width: 44px; height: 44px; border-radius: 50%; background: var(--panel-2); }
+  .detail-box { display: grid; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; max-height: 30vh; overflow: auto; }
+  .detail-stats { display: flex; gap: 14px; flex-wrap: wrap; }
+  .detail-desc { white-space: pre-wrap; line-height: 1.6; }
+  .player-extra { display: inline-flex; align-items: center; gap: 8px; }
+  .player-extra select { min-height: 28px; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0,0,0,.3); color: var(--text); font: inherit; font-size: 12px; }
   .player-empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--muted); }
   .player-video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
   .quality-wrap { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
@@ -215,6 +233,10 @@
         <input id="searchInput" type="text" spellcheck="false" autocomplete="off">
         <button type="submit" class="primary" id="searchBtn">打开</button>
       </form>
+      <button id="accountBtn" type="button" class="account-btn" title="登录 B 站账号">
+        <img id="accountFace" class="account-face" alt="" hidden>
+        <span id="accountLabel">登录</span>
+      </button>
       <select id="langSelect" aria-label="Language">
         <option value="zh">中文</option>
         <option value="en">English</option>
@@ -241,8 +263,16 @@
       <video id="playerVideo" class="player-video" controls playsinline preload="metadata"></video>
       <div class="player-empty" id="playerEmpty" hidden>…</div>
     </div>
+    <div class="detail-box" id="detailBox" hidden>
+      <div class="detail-stats" id="detailStats"></div>
+      <div class="detail-desc" id="detailDesc"></div>
+    </div>
     <div class="player-tip">
       <span id="playerHint"></span>
+      <span class="player-extra" id="pageWrap" hidden>
+        <span id="pageLabel">分P</span>
+        <select id="pageSelect"></select>
+      </span>
       <label class="quality-wrap">
         <span id="qualityLabel">清晰度</span>
         <select id="qualitySelect" class="quality-select"></select>
@@ -250,6 +280,31 @@
       <div class="actions">
         <button id="playerOpen" type="button">在浏览器打开</button>
       </div>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="account" id="accountDialog">
+  <div class="account-card">
+    <div class="account-head">
+      <h3 id="accountTitle">B 站账号</h3>
+      <button id="accountClose" type="button">×</button>
+    </div>
+    <div class="account-body">
+      <div class="account-user" id="accountUser" hidden>
+        <img id="accountUserFace" alt="">
+        <div>
+          <strong id="accountUserName"></strong>
+          <div id="accountUserMeta"></div>
+        </div>
+      </div>
+      <div id="accountHint"></div>
+      <textarea id="sessdataInput" spellcheck="false" placeholder="SESSDATA=..."></textarea>
+      <div id="sessdataHelp" class="browser-hint"></div>
+    </div>
+    <div class="account-actions">
+      <button id="accountLogout" type="button" hidden>退出登录</button>
+      <button id="accountSave" type="button" class="primary">保存并登录</button>
     </div>
   </div>
 </dialog>
@@ -284,7 +339,28 @@
     playerHint: $('playerHint'),
     playerOpen: $('playerOpen'),
     playerClose: $('playerClose'),
-    toastStack: $('toastStack')
+    toastStack: $('toastStack'),
+    accountBtn: $('accountBtn'),
+    accountFace: $('accountFace'),
+    accountLabel: $('accountLabel'),
+    accountDialog: $('accountDialog'),
+    accountTitle: $('accountTitle'),
+    accountClose: $('accountClose'),
+    accountUser: $('accountUser'),
+    accountUserFace: $('accountUserFace'),
+    accountUserName: $('accountUserName'),
+    accountUserMeta: $('accountUserMeta'),
+    accountHint: $('accountHint'),
+    sessdataInput: $('sessdataInput'),
+    sessdataHelp: $('sessdataHelp'),
+    accountSave: $('accountSave'),
+    accountLogout: $('accountLogout'),
+    pageWrap: $('pageWrap'),
+    pageLabel: $('pageLabel'),
+    pageSelect: $('pageSelect'),
+    detailBox: $('detailBox'),
+    detailStats: $('detailStats'),
+    detailDesc: $('detailDesc')
   };
 
   const LANGS = ['zh', 'en', 'ja'];
@@ -303,7 +379,11 @@
     playSegments: [],
     playIndex: 0,
     playQn: 64,
-    playToken: 0
+    playToken: 0,
+    account: null,
+    mode: 'feed',
+    currentPages: [],
+    saveTimer: 0
   };
 
   function host() { return window.XBSVCB || null; }
@@ -471,8 +551,206 @@
         renderSections();
         void loadFeed();
       });
+      chip.classList.toggle('is-active', state.mode === 'feed' && section.id === state.current);
       dom.sectionBar.appendChild(chip);
     });
+
+    [
+      { id: '__fav', label: t('favorites'), mode: 'favorites' },
+      { id: '__history', label: t('history'), mode: 'history' }
+    ].forEach(function (extra) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip' + (state.mode === extra.mode ? ' is-active' : '');
+      chip.textContent = extra.label;
+      chip.addEventListener('click', function () {
+        state.mode = extra.mode;
+        state.modePayload = {};
+        renderSections();
+        void reloadCurrentMode();
+      });
+      dom.sectionBar.appendChild(chip);
+    });
+  }
+
+
+  /* ==================== 账号 ==================== */
+  function renderAccount() {
+    const acc = state.account || {};
+    const logged = Boolean(acc.logged);
+    dom.accountLabel.textContent = logged ? (acc.name || t('account')) : t('login');
+    dom.accountBtn.title = logged ? (acc.label || acc.name || '') : t('login');
+    if (logged && acc.face) {
+      dom.accountFace.src = String(acc.face);
+      dom.accountFace.hidden = false;
+    } else {
+      dom.accountFace.hidden = true;
+      dom.accountFace.removeAttribute('src');
+    }
+    dom.accountUser.hidden = !logged;
+    dom.accountLogout.hidden = !logged;
+    dom.accountSave.hidden = logged;
+    dom.sessdataInput.hidden = logged;
+    dom.sessdataHelp.hidden = logged;
+    if (logged) {
+      dom.accountUserFace.src = String(acc.face || '');
+      dom.accountUserName.textContent = String(acc.name || '');
+      dom.accountUserMeta.textContent = acc.vip ? t('account') + ' · ' + (acc.label || '') : (acc.label || '');
+      dom.accountHint.textContent = '';
+    } else {
+      dom.accountHint.textContent = t('accountHint') || '';
+      dom.sessdataHelp.textContent = t('sessdataHelp') || '';
+    }
+  }
+
+  async function refreshAccount() {
+    try {
+      const data = await callAction('account', { op: 'status' });
+      state.account = data.account || null;
+      renderAccount();
+    } catch (error) {
+      /* 未登录或网络失败都不阻塞主界面 */
+    }
+  }
+
+  function openAccountDialog() {
+    renderAccount();
+    if (typeof dom.accountDialog.showModal === 'function' && !dom.accountDialog.open) {
+      dom.accountDialog.showModal();
+    }
+  }
+
+  async function saveAccount() {
+    const sessdata = dom.sessdataInput.value.trim().replace(/^SESSDATA=/i, '').replace(/;$/, '');
+    if (!sessdata) {
+      toast(t('accountEmpty') || '请先填入 SESSDATA', 'error');
+      return;
+    }
+    try {
+      const data = await callAction('account', { op: 'login', sessdata: sessdata });
+      state.account = data.account || null;
+      dom.sessdataInput.value = '';
+      renderAccount();
+      toast(data.message || t('login'), 'info');
+      if (dom.accountDialog.open) dom.accountDialog.close();
+      await reloadCurrentMode();
+    } catch (error) {
+      toast(error && error.message ? String(error.message) : String(error), 'error');
+    }
+  }
+
+  async function logoutAccount() {
+    try {
+      const data = await callAction('account', { op: 'logout' });
+      state.account = data.account || null;
+      renderAccount();
+      toast(data.message || t('logout'), 'info');
+    } catch (error) {
+      toast(error && error.message ? String(error.message) : String(error), 'error');
+    }
+  }
+
+  /* ==================== 模式：分区 / 搜索 / 收藏 / 历史 ==================== */
+  function setMode(mode, payload) {
+    state.mode = mode;
+    state.modePayload = payload || {};
+    void reloadCurrentMode();
+  }
+
+  async function reloadCurrentMode() {
+    if (state.mode === 'feed') return loadFeed();
+    if (state.mode === 'search') return runSearch(state.modePayload.keyword || '', state.modePayload.page || 1);
+    if (state.mode === 'favorites') return loadFavorites(state.modePayload.mediaId || '');
+    if (state.mode === 'history') return loadHistory();
+    return loadFeed();
+  }
+
+  async function runSearch(keyword, pageNo) {
+    if (!keyword) return;
+    renderSkeleton(8);
+    setState('', false);
+    try {
+      const data = await callAction('search', { keyword: keyword, page: pageNo || 1 });
+      const items = data.items || [];
+      if (!items.length) {
+        dom.grid.innerHTML = '';
+        setState(data.message || t('searchNone') || t('empty'), false);
+        return;
+      }
+      renderCards(items);
+      setState('', false);
+    } catch (error) {
+      dom.grid.innerHTML = '';
+      setState(error && error.message ? String(error.message) : String(error), true);
+    }
+  }
+
+  async function loadFavorites(mediaId) {
+    renderSkeleton(6);
+    setState('', false);
+    try {
+      const data = await callAction('favorites', { media_id: mediaId || '' });
+      if (!mediaId) {
+        const folders = data.folders || [];
+        dom.grid.innerHTML = '';
+        if (!folders.length) {
+          setState(t('favNone') || t('empty'), false);
+          return;
+        }
+        const box = document.createElement('div');
+        box.className = 'grid';
+        folders.forEach(function (folder) {
+          const card = document.createElement('article');
+          card.className = 'card';
+          card.tabIndex = 0;
+          const body = document.createElement('div');
+          body.className = 'card-body';
+          const title = document.createElement('h3');
+          title.className = 'card-title';
+          title.textContent = folder.title || folder.id;
+          const meta = document.createElement('div');
+          meta.className = 'card-meta';
+          const span = document.createElement('span');
+          span.textContent = folder.count + ' 个内容';
+          meta.appendChild(span);
+          body.appendChild(title);
+          body.appendChild(meta);
+          card.appendChild(body);
+          card.addEventListener('click', function () { setMode('favorites', { mediaId: folder.id }); });
+          box.appendChild(card);
+        });
+        dom.grid.appendChild(box);
+        return;
+      }
+      const items = data.items || [];
+      if (!items.length) {
+        dom.grid.innerHTML = '';
+        setState(t('favNone') || t('empty'), false);
+        return;
+      }
+      renderCards(items);
+    } catch (error) {
+      dom.grid.innerHTML = '';
+      setState(error && error.message ? String(error.message) : String(error), true);
+    }
+  }
+
+  async function loadHistory() {
+    renderSkeleton(8);
+    setState('', false);
+    try {
+      const data = await callAction('history', {});
+      const items = data.items || [];
+      if (!items.length) {
+        dom.grid.innerHTML = '';
+        setState(t('historyNone') || t('empty'), false);
+        return;
+      }
+      renderCards(items);
+    } catch (error) {
+      dom.grid.innerHTML = '';
+      setState(error && error.message ? String(error.message) : String(error), true);
+    }
   }
 
   async function loadFeed() {
@@ -571,7 +849,83 @@
     renderQualityOptions(data);
     if (data.title) dom.playerTitle.textContent = String(data.title);
     state.playItem = item;
+    state.currentPages = Array.isArray(data.pages) ? data.pages : [];
+    renderPageOptions();
+    void loadDetail(item.bvid || '');
     await playSegmentAt(0);
+    // 继续播放：读进度并提示
+    try {
+      const saved = await callAction('progress', { bvid: item.bvid || '' });
+      const seconds = Number(saved && saved.seconds) || 0;
+      if (seconds > 20) {
+        toast((t('resumeHint') || '从上次位置继续') + ' ' + formatTime(seconds), 'info');
+        if (dom.video.readyState >= 1) {
+          dom.video.currentTime = seconds;
+        } else {
+          dom.video.addEventListener('loadedmetadata', function once() {
+            dom.video.removeEventListener('loadedmetadata', once);
+            dom.video.currentTime = seconds;
+          });
+        }
+      }
+    } catch (error) { /* 没有进度记录也无妨 */ }
+    startProgressSaver(item.bvid || '');
+  }
+
+  function formatTime(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return m + ':' + String(s).padStart(2, '0');
+  }
+
+  function renderPageOptions() {
+    const pages = state.currentPages || [];
+    dom.pageWrap.hidden = pages.length <= 1;
+    dom.pageSelect.innerHTML = '';
+    pages.forEach(function (page) {
+      const option = document.createElement('option');
+      option.value = String(page.page);
+      option.textContent = 'P' + page.page + (page.part ? ' · ' + page.part : '');
+      dom.pageSelect.appendChild(option);
+    });
+  }
+
+  async function loadDetail(bvid) {
+    dom.detailBox.hidden = true;
+    dom.detailStats.textContent = '';
+    dom.detailDesc.textContent = '';
+    if (!bvid) return;
+    try {
+      const info = await callAction('detail', { bvid: bvid });
+      const stats = info.stat || {};
+      dom.detailStats.textContent = [
+        t('views') + ' ' + (stats.view || '0'),
+        (stats.like || '0') + ' 赞',
+        (stats.coin || '0') + ' 币',
+        (stats.favorite || '0') + ' 藏',
+        (stats.reply || '0') + ' 评'
+      ].join('   ');
+      dom.detailDesc.textContent = info.desc || '';
+      dom.detailBox.hidden = false;
+      if (info.title) dom.playerTitle.textContent = String(info.title);
+    } catch (error) {
+      dom.detailBox.hidden = true;
+    }
+  }
+
+  function startProgressSaver(bvid) {
+    window.clearInterval(state.saveTimer);
+    if (!bvid) return;
+    state.saveTimer = window.setInterval(function () {
+      if (!dom.dialog.open) return;
+      const seconds = Number(dom.video.currentTime) || 0;
+      if (seconds < 5) return;
+      try {
+        const promise = callAction('progress', { bvid: bvid, seconds: seconds });
+        if (promise && typeof promise.catch === 'function') promise.catch(function () {});
+      } catch (error) { /* ignore */ }
+    }, 10000);
   }
 
   async function playItem(item) {
@@ -605,6 +959,15 @@
     if (event) event.preventDefault();
     const text = dom.searchInput.value.trim();
     if (!text) return;
+    // 像 BV 号 / B 站链接就直接播；否则当关键词搜索
+    const looksLikeTarget = /^BV[0-9A-Za-z]{10}$/.test(text) || /bilibili\.com|b23\.tv/i.test(text);
+    if (!looksLikeTarget) {
+      state.mode = 'search';
+      state.modePayload = { keyword: text };
+      renderSections();
+      await runSearch(text, 1);
+      return;
+    }
     try {
       const data = await callAction('resolve', { text: text });
       dom.searchInput.value = '';
@@ -651,11 +1014,22 @@
 
     try {
       await loadSections();
+      await refreshAccount();
       await loadFeed();
     } catch (error) {
       setState(error && error.message ? String(error.message) : String(error), true);
     }
   }
+
+  dom.accountBtn.addEventListener('click', openAccountDialog);
+  dom.accountClose.addEventListener('click', function () {
+    if (dom.accountDialog.open) dom.accountDialog.close();
+  });
+  dom.accountSave.addEventListener('click', function () { void saveAccount(); });
+  dom.accountLogout.addEventListener('click', function () { void logoutAccount(); });
+  dom.accountDialog.addEventListener('click', function (event) {
+    if (event.target === dom.accountDialog) dom.accountDialog.close();
+  });
 
   dom.lang.addEventListener('change', function () {
     state.lang = dom.lang.value;
@@ -666,7 +1040,8 @@
     void (async function () {
       try {
         await loadSections();
-        await loadFeed();
+        await refreshAccount();
+        await reloadCurrentMode();
       } catch (error) { /* ignore */ }
     })();
   });
@@ -680,6 +1055,8 @@
     state.playSegments = [];
     state.playIndex = 0;
     state.playToken += 1;
+    window.clearInterval(state.saveTimer);
+    state.saveTimer = 0;
   }
 
   dom.playerClose.addEventListener('click', function () {
@@ -701,6 +1078,13 @@
   dom.video.addEventListener('error', function () {
     if (!dom.video.getAttribute('src')) return;
     showPlayerMessage(t('playVideoError'));
+  });
+  dom.pageSelect.addEventListener('change', function () {
+    const pageNo = Number(dom.pageSelect.value) || 1;
+    const target = (state.currentPages || []).find(function (item) { return Number(item.page) === pageNo; });
+    if (!target || !state.playItem) return;
+    state.playItem = Object.assign({}, state.playItem, { cid: target.cid, page: pageNo });
+    void resolveAndPlay(state.playItem);
   });
   dom.qualitySelect.addEventListener('change', function () {
     const qn = Number(dom.qualitySelect.value) || 64;

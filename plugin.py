@@ -14,6 +14,7 @@ B 站视频，见 README 的说明）。
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -234,11 +235,121 @@ _MSG_PLAY: dict[str, dict[str, str]] = {
 for _play_lang, _play_table in _MSG_PLAY.items():
     _MSG.setdefault(_play_lang, {}).update(_play_table)
 
+_MSG_ACCOUNT: dict[str, dict[str, str]] = {
+    "zh": {
+        "acc.not_login": "未登录",
+        "acc.logged": "已登录：{name}",
+        "acc.vip": "大会员",
+        "acc.save_failed": "登录失败：{error}",
+        "acc.empty": "请先填入 SESSDATA。",
+        "acc.bad": "这个 SESSDATA 无效或已过期，请重新复制。",
+        "acc.logged_out": "已退出登录。",
+        "acc.need_login": "这个功能需要登录 B 站账号。",
+        "search.empty": "请输入搜索关键词。",
+        "search.none": "没有搜到结果。",
+        "fav.none": "没有收藏夹，或需要登录。",
+        "history.none": "没有观看记录，或需要登录。",
+        "detail.failed": "读取视频信息失败：{error}",
+        "play.qn_login": "1080P 需要登录（或大会员）。",
+    },
+    "en": {
+        "acc.not_login": "Not signed in",
+        "acc.logged": "Signed in: {name}",
+        "acc.vip": "Premium",
+        "acc.save_failed": "Sign-in failed: {error}",
+        "acc.empty": "Paste your SESSDATA first.",
+        "acc.bad": "This SESSDATA is invalid or expired; please copy it again.",
+        "acc.logged_out": "Signed out.",
+        "acc.need_login": "This feature requires a Bilibili account.",
+        "search.empty": "Enter a keyword first.",
+        "search.none": "No results.",
+        "fav.none": "No favorites, or sign-in required.",
+        "history.none": "No watch history, or sign-in required.",
+        "detail.failed": "Failed to load video info: {error}",
+        "play.qn_login": "1080P requires signing in (or premium).",
+    },
+    "ja": {
+        "acc.not_login": "未ログイン",
+        "acc.logged": "ログイン中：{name}",
+        "acc.vip": "プレミアム",
+        "acc.save_failed": "ログインに失敗しました：{error}",
+        "acc.empty": "SESSDATA を入力してください。",
+        "acc.bad": "この SESSDATA は無効か期限切れです。コピーし直してください。",
+        "acc.logged_out": "ログアウトしました。",
+        "acc.need_login": "この機能には B 站アカウントが必要です。",
+        "search.empty": "キーワードを入力してください。",
+        "search.none": "結果が見つかりません。",
+        "fav.none": "お気に入りがないか、ログインが必要です。",
+        "history.none": "視聴履歴がないか、ログインが必要です。",
+        "detail.failed": "動画情報の取得に失敗しました：{error}",
+        "play.qn_login": "1080P にはログイン（またはプレミアム）が必要です。",
+    },
+}
+
+for _acc_lang, _acc_table in _MSG_ACCOUNT.items():
+    _MSG.setdefault(_acc_lang, {}).update(_acc_table)
+
+# B 站 App 搜索接口：网页版搜索现在有 v_voucher 风控，App 接口不需要登录。
+_APP_KEY = "1d8b6e7d45233436"
+_APP_SECRET = "560c52ccd288fed045859ed18bffd973"
+
+
+def _app_sign(params: dict[str, Any]) -> dict[str, Any]:
+    signed = dict(params)
+    signed["appkey"] = _APP_KEY
+    query = urllib.parse.urlencode(sorted(signed.items()))
+    signed["sign"] = hashlib.md5((query + _APP_SECRET).encode("utf-8")).hexdigest()
+    return signed
+
+_MSG_UI_EXTRA: dict[str, dict[str, str]] = {
+    "zh": {
+        "ui.strings.accountEmpty": "请先填入 SESSDATA。",
+        "ui.strings.accountHint": "登录后可以看 1080P、收藏夹和观看历史。",
+        "ui.strings.sessdataHelp": "在浏览器登录 bilibili.com → F12 → Application → Cookies → 复制 SESSDATA 的值。只保存在本机插件配置里。",
+        "ui.strings.favNone": "没有收藏夹，或需要登录。",
+        "ui.strings.historyNone": "没有观看记录，或需要登录。",
+        "ui.strings.searchNone": "没有搜到结果。",
+        "ui.strings.resumeHint": "从上次位置继续：",
+        "ui.strings.playVideoError": "播放失败，可能是链接过期或网络中断；刷新重试，或点“在浏览器打开”。",
+    },
+    "en": {
+        "ui.strings.accountEmpty": "Paste your SESSDATA first.",
+        "ui.strings.accountHint": "Sign in to unlock 1080P, favorites and watch history.",
+        "ui.strings.sessdataHelp": "Sign in on bilibili.com in a browser → F12 → Application → Cookies → copy the SESSDATA value. It is stored only in this plugin's local config.",
+        "ui.strings.favNone": "No favorites, or sign-in required.",
+        "ui.strings.historyNone": "No watch history, or sign-in required.",
+        "ui.strings.searchNone": "No results.",
+        "ui.strings.resumeHint": "Resume from last position: ",
+        "ui.strings.playVideoError": "Playback failed (expired URL or network issue). Retry, or use “Open in browser”.",
+    },
+    "ja": {
+        "ui.strings.accountEmpty": "SESSDATA を入力してください。",
+        "ui.strings.accountHint": "ログインすると 1080P・お気に入り・視聴履歴が使えます。",
+        "ui.strings.sessdataHelp": "ブラウザーで bilibili.com にログイン → F12 → Application → Cookies → SESSDATA の値をコピー。このプラグインのローカル設定にのみ保存されます。",
+        "ui.strings.favNone": "お気に入りがないか、ログインが必要です。",
+        "ui.strings.historyNone": "視聴履歴がないか、ログインが必要です。",
+        "ui.strings.searchNone": "結果が見つかりません。",
+        "ui.strings.resumeHint": "前回の位置から再開：",
+        "ui.strings.playVideoError": "再生に失敗しました（URL の期限切れまたは通信エラー）。再試行するか「ブラウザーで開く」を使ってください。",
+    },
+}
+
+for _ui_lang, _ui_table in _MSG_UI_EXTRA.items():
+    _MSG.setdefault(_ui_lang, {}).update(_ui_table)
+
+_WBI_MIXIN_TAB = [
+    46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49,
+    33, 9, 30, 39, 7, 42, 21, 19, 29, 28, 13, 11, 36, 16, 41, 22, 24, 25, 26, 14,
+    17, 44, 1, 6, 40, 12, 48, 20, 38, 4, 55, 57, 51, 56, 54, 52,
+]
+_WBI_CACHE: dict[str, Any] = {"img": "", "sub": "", "at": 0.0}
+
 _UI_STRINGS = (
     "refresh", "openBrowser", "play", "loading", "empty", "error", "searchPlaceholder",
     "search", "views", "danmaku", "author", "section", "onlyBilibili", "openFailed",
     "episodes", "score", "live", "people", "embedHint", "credits", "hosted", "previewBadge",
-    "playQuality", "segment",
+    "playQuality", "segment", "account", "search", "favorites", "history", "login", "logout", "searchHint",
+    "accountEmpty", "accountHint", "sessdataHelp", "favNone", "historyNone", "searchNone", "resumeHint", "playVideoError",
 )
 
 
@@ -282,8 +393,61 @@ def _buvid_cookie() -> str:
     return _COOKIE_CACHE["value"]
 
 
-def _get_json(url: str, retries: int = 2) -> dict[str, Any]:
-    cookie = _buvid_cookie()
+def _sessdata(ctx: PluginContext | None) -> str:
+    if ctx is None:
+        return ""
+    return str(ctx.config.get("sessdata") or "").strip()
+
+
+def _api_cookie(ctx: PluginContext | None) -> str:
+    parts = []
+    buvid = _buvid_cookie()
+    if buvid:
+        parts.append(buvid)
+    sess = _sessdata(ctx)
+    if sess:
+        parts.append(f"SESSDATA={sess}")
+    return "; ".join(parts)
+
+
+def _wbi_keys(ctx: PluginContext | None) -> tuple[str, str]:
+    if _WBI_CACHE["img"] and _WBI_CACHE["sub"] and time.time() - float(_WBI_CACHE["at"]) < 3600:
+        return str(_WBI_CACHE["img"]), str(_WBI_CACHE["sub"])
+    data = _get_json("https://api.bilibili.com/x/web-interface/nav", ctx=ctx)
+    body = data.get("data") or {}
+    wbi = body.get("wbi_img") or {}
+    img = str(wbi.get("img_url") or "").rsplit("/", 1)[-1].split(".")[0]
+    sub = str(wbi.get("sub_url") or "").rsplit("/", 1)[-1].split(".")[0]
+    if img and sub:
+        _WBI_CACHE.update(img=img, sub=sub, at=time.time())
+    return img, sub
+
+
+def _wbi_sign(params: dict[str, Any], ctx: PluginContext | None) -> dict[str, Any]:
+    img, sub = _wbi_keys(ctx)
+    if not img or not sub:
+        return dict(params)
+    orig = img + sub
+    mixin = "".join(orig[i] for i in _WBI_MIXIN_TAB if i < len(orig))[:32]
+    signed = dict(params)
+    signed["wts"] = int(time.time())
+    cleaned = {}
+    for key in sorted(signed):
+        value = str(signed[key])
+        cleaned[key] = "".join(ch for ch in value if ch not in "!'()*")
+    query = urllib.parse.urlencode(cleaned)
+    signed["w_rid"] = hashlib.md5((query + mixin).encode("utf-8")).hexdigest()
+    return signed
+
+
+def _get_json(url: str, retries: int = 2, ctx: PluginContext | None = None, signed: bool = False) -> dict[str, Any]:
+    if signed:
+        parsed = urllib.parse.urlparse(url)
+        query = dict(urllib.parse.parse_qsl(parsed.query))
+        query = _wbi_sign(query, ctx)
+        url = urllib.parse.urlunparse(parsed._replace(query=urllib.parse.urlencode(query)))
+
+    cookie = _api_cookie(ctx)
     headers = {
         "User-Agent": USER_AGENT,
         "Referer": REFERER,
@@ -294,6 +458,7 @@ def _get_json(url: str, retries: int = 2) -> dict[str, Any]:
         headers["Cookie"] = cookie
 
     last_error: Exception | None = None
+    payload = ""
     for attempt in range(retries + 1):
         request = urllib.request.Request(url, headers=headers)
         try:
@@ -302,7 +467,6 @@ def _get_json(url: str, retries: int = 2) -> dict[str, Any]:
             break
         except urllib.error.HTTPError as exc:
             last_error = exc
-            # 412 / 429 是 B 站的频率限制，等一下再试一次
             if exc.code in (412, 429) and attempt < retries:
                 time.sleep(0.6 + attempt * 0.6)
                 continue
@@ -315,7 +479,7 @@ def _get_json(url: str, retries: int = 2) -> dict[str, Any]:
                 time.sleep(0.4)
                 continue
             raise
-    else:  # pragma: no cover - 循环里的 break/raise 已覆盖
+    else:  # pragma: no cover
         raise RuntimeError(str(last_error) if last_error else "B 站接口请求失败")
 
     try:
@@ -652,6 +816,7 @@ def on_enable(ctx: PluginContext) -> None:
 
 PROXY_HOST = "127.0.0.1"
 _QN_OPTIONS = ((32, "360P"), (64, "720P"))
+_QN_OPTIONS_LOGIN = ((32, "360P"), (64, "720P"), (80, "1080P"))
 
 
 def _proxy_state_path(ctx: PluginContext) -> Path:
@@ -711,26 +876,27 @@ def _ensure_proxy(ctx: PluginContext, lang: str) -> int:
     raise RuntimeError(_t(lang, "play.proxy_down", error="timeout"))
 
 
-def _view_info(bvid: str) -> dict[str, Any]:
+def _view_info(bvid: str, ctx: PluginContext | None = None) -> dict[str, Any]:
     data = _get_json(
-        "https://api.bilibili.com/x/web-interface/view?" + urllib.parse.urlencode({"bvid": bvid})
+        "https://api.bilibili.com/x/web-interface/view?" + urllib.parse.urlencode({"bvid": bvid}),
+        ctx=ctx,
     )
     if data.get("code") != 0:
         raise RuntimeError(f"view {data.get('code')}: {data.get('message') or ''}")
     return data.get("data") or {}
 
 
-def _playurl_ugc(bvid: str, cid: str, qn: int) -> dict[str, Any]:
+def _playurl_ugc(bvid: str, cid: str, qn: int, ctx: PluginContext | None = None) -> dict[str, Any]:
     query = urllib.parse.urlencode(
         {"bvid": bvid, "cid": cid, "fnval": 0, "fnver": 0, "fourk": 0, "qn": qn, "platform": "html5", "high_quality": 1}
     )
-    data = _get_json("https://api.bilibili.com/x/player/playurl?" + query)
+    data = _get_json("https://api.bilibili.com/x/player/playurl?" + query, ctx=ctx)
     return data
 
 
-def _playurl_pgc(ep_id: str, qn: int) -> dict[str, Any]:
+def _playurl_pgc(ep_id: str, qn: int, ctx: PluginContext | None = None) -> dict[str, Any]:
     query = urllib.parse.urlencode({"ep_id": ep_id, "fnval": 0, "fnver": 0, "fourk": 0, "qn": qn})
-    data = _get_json("https://api.bilibili.com/pgc/player/web/playurl?" + query)
+    data = _get_json("https://api.bilibili.com/pgc/player/web/playurl?" + query, ctx=ctx)
     return data
 
 
@@ -752,21 +918,22 @@ def play(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
         qn = int(raw_qn)
     except ValueError:
         qn = 64
-    if qn not in (32, 64):
-        qn = 64
+    allowed = [item[0] for item in (_QN_OPTIONS_LOGIN if _sessdata(ctx) else _QN_OPTIONS)]
+    if qn not in allowed:
+        qn = 64 if 64 in allowed else allowed[-1]
     if not bvid and not ep_id:
         raise ValueError(_t(lang, "play.no_target"))
 
     title = ""
     duration_ms = 0
     if bvid:
-        info = _view_info(bvid)
+        info = _view_info(bvid, ctx)
         cid = str(info.get("cid") or "")
         title = str(info.get("title") or "")
         duration_ms = int(info.get("duration") or 0) * 1000
-        payload = _playurl_ugc(bvid, cid, qn)
+        payload = _playurl_ugc(bvid, cid, qn, ctx)
     else:
-        payload = _playurl_pgc(ep_id, qn)
+        payload = _playurl_pgc(ep_id, qn, ctx)
 
     code = payload.get("code")
     body = payload.get("data") or payload.get("result") or {}
@@ -789,8 +956,306 @@ def play(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
         "duration_ms": duration_ms,
         "quality": actual_qn,
         "quality_label": _quality_label(actual_qn),
-        "qualities": [{"qn": value, "label": label} for value, label in _QN_OPTIONS],
+        "qualities": [
+            {"qn": value, "label": label}
+            for value, label in (_QN_OPTIONS_LOGIN if _sessdata(ctx) else _QN_OPTIONS)
+        ],
         "segments": segments,
         "count": len(segments),
         "proxy_port": port,
+        "pages": [
+            {"page": int(item.get("page") or 0), "cid": str(item.get("cid") or ""), "part": str(item.get("part") or "")}
+            for item in (info.get("pages") or [])
+        ]
+        if bvid
+        else [],
     }
+
+
+# ===================================================== 账号 / 搜索 / 收藏 / 历史 / 详情
+
+
+def _account_payload(lang: str, ctx: PluginContext) -> dict[str, Any]:
+    sess = _sessdata(ctx)
+    if not sess:
+        return {"logged": False, "name": "", "face": "", "mid": "", "vip": False, "label": _t(lang, "acc.not_login")}
+    try:
+        data = _get_json("https://api.bilibili.com/x/web-interface/nav", ctx=ctx)
+    except Exception:  # noqa: BLE001 - 网络异常不影响已有登录态
+        return {"logged": True, "name": str(ctx.config.get("uname") or ""), "face": "", "mid": str(ctx.config.get("mid") or ""), "vip": False, "label": ""}
+    body = data.get("data") or {}
+    if not body.get("isLogin"):
+        return {"logged": False, "name": "", "face": "", "mid": "", "vip": False, "label": _t(lang, "acc.not_login")}
+    name = str(body.get("uname") or "")
+    vip = int(body.get("vipStatus") or 0) > 0
+    ctx.config["uname"] = name
+    ctx.config["mid"] = str(body.get("mid") or "")
+    ctx.save_config()
+    label = _t(lang, "acc.logged", name=name) + (f"（{_t(lang, 'acc.vip')}）" if vip else "")
+    return {
+        "logged": True,
+        "name": name,
+        "face": str(body.get("face") or ""),
+        "mid": str(body.get("mid") or ""),
+        "vip": vip,
+        "label": label,
+    }
+
+
+@plugin.action("account")
+def account(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
+    lang = _lang(values or {}, ctx)
+    op = str(values.get("op") or "status").strip().lower()
+    if op == "logout":
+        ctx.config["sessdata"] = ""
+        ctx.config["uname"] = ""
+        ctx.config["mid"] = ""
+        ctx.save_config()
+        return {"ok": True, "message": _t(lang, "acc.logged_out"), "account": _account_payload(lang, ctx)}
+    if op == "login":
+        sess = str(values.get("sessdata") or "").strip()
+        if not sess:
+            raise ValueError(_t(lang, "acc.empty"))
+        ctx.config["sessdata"] = sess
+        info = _account_payload(lang, ctx)
+        if not info.get("logged"):
+            ctx.config["sessdata"] = ""
+            ctx.save_config()
+            raise ValueError(_t(lang, "acc.bad"))
+        ctx.save_config()
+        return {"ok": True, "message": info["label"], "account": info}
+    info = _account_payload(lang, ctx)
+    return {"ok": True, "account": info, "label": info.get("label") or ""}
+
+
+def _video_item(bvid: str, title: str, cover: str, author: str, duration: int, views: str, danmaku: str = "") -> dict[str, Any]:
+    return {
+        "type": "video",
+        "id": bvid,
+        "bvid": bvid,
+        "ep_id": "",
+        "title": title,
+        "cover": _cover(cover),
+        "author": author,
+        "duration": _duration(duration),
+        "views": views,
+        "danmaku": danmaku,
+        "score": "",
+        "episodes": "",
+        "url": f"https://www.bilibili.com/video/{bvid}",
+        "embed": "",
+    }
+
+
+@plugin.action("search")
+def search(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
+    """搜索：用 App 接口（网页接口有 v_voucher 风控）。"""
+    lang = _lang(values or {}, ctx)
+    ctx.save_config()
+    keyword = str(values.get("keyword") or "").strip()
+    if not keyword:
+        raise ValueError(_t(lang, "search.empty"))
+    page_no = max(1, int(str(values.get("page") or "1").strip() or "1"))
+    params = _app_sign(
+        {
+            "keyword": keyword,
+            "page": page_no,
+            "page_size": 30,
+            "order": "totalrank",
+            "platform": "android",
+            "build": "7680200",
+            "mobi_app": "android",
+            "source": "bilibili",
+        }
+    )
+    data = _get_json("https://app.bilibili.com/x/v2/search?" + urllib.parse.urlencode(params), ctx=ctx)
+    if data.get("code") != 0:
+        raise RuntimeError(f"{_t(lang, 'ui.strings.error')}：{data.get('code')} {data.get('message') or ''}")
+    raw = ((data.get("data") or {}).get("item")) or []
+
+    items: list[dict[str, Any]] = []
+    for entry in raw:
+        if str(entry.get("goto") or "") != "av":
+            continue
+        aid = str(entry.get("param") or "").strip()
+        if not aid.isdigit():
+            continue
+        title = str(entry.get("title") or "").strip()
+        cover = str(entry.get("cover") or "")
+        bvid = ""
+        # App 只给 aid，换 bvid 才能播放
+        try:
+            info = _get_json(
+                "https://api.bilibili.com/x/web-interface/view?" + urllib.parse.urlencode({"aid": aid}),
+                ctx=ctx,
+            )
+            if info.get("code") == 0:
+                body = info.get("data") or {}
+                bvid = str(body.get("bvid") or "")
+                title = title or str(body.get("title") or "")
+                cover = cover or str(body.get("pic") or "")
+        except Exception:  # noqa: BLE001 - 单条失败不影响整体
+            continue
+        if not bvid:
+            continue
+        items.append(_video_item(bvid, title, cover, "", 0, ""))
+        if len(items) >= 30:
+            break
+
+    if not items:
+        return {"items": [], "count": 0, "keyword": keyword, "message": _t(lang, "search.none")}
+    return {"items": items, "count": len(items), "keyword": keyword}
+
+
+@plugin.action("favorites")
+def favorites(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
+    lang = _lang(values or {}, ctx)
+    ctx.save_config()
+    if not _sessdata(ctx):
+        raise RuntimeError(_t(lang, "acc.need_login"))
+    account_info = _account_payload(lang, ctx)
+    mid = str(account_info.get("mid") or ctx.config.get("mid") or "")
+    if not mid:
+        raise RuntimeError(_t(lang, "acc.need_login"))
+    media_id = str(values.get("media_id") or "").strip()
+    if not media_id:
+        data = _get_json(
+            "https://api.bilibili.com/x/v3/fav/folder/created/list-all?" + urllib.parse.urlencode({"up_mid": mid}),
+            ctx=ctx,
+        )
+        if data.get("code") != 0:
+            raise RuntimeError(_t(lang, "fav.none"))
+        folders = (data.get("data") or {}).get("list") or []
+        return {
+            "folders": [
+                {"id": str(item.get("id") or ""), "title": str(item.get("title") or ""), "count": int(item.get("media_count") or 0)}
+                for item in folders
+            ],
+            "items": [],
+            "count": 0,
+        }
+    data = _get_json(
+        "https://api.bilibili.com/x/v3/fav/resource/list?"
+        + urllib.parse.urlencode({"media_id": media_id, "pn": 1, "ps": 30, "platform": "web"}),
+        ctx=ctx,
+    )
+    if data.get("code") != 0:
+        raise RuntimeError(_t(lang, "fav.none"))
+    raw = ((data.get("data") or {}).get("medias")) or []
+    items = []
+    for entry in raw:
+        bvid = str(entry.get("bvid") or "")
+        if not bvid:
+            continue
+        items.append(
+            _video_item(
+                bvid,
+                str(entry.get("title") or ""),
+                str(entry.get("cover") or ""),
+                str((entry.get("upper") or {}).get("name") or ""),
+                int(entry.get("duration") or 0),
+                _fmt_count((entry.get("cnt_info") or {}).get("play")),
+            )
+        )
+    return {"folders": [], "items": items, "count": len(items), "media_id": media_id}
+
+
+@plugin.action("history")
+def history(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
+    lang = _lang(values or {}, ctx)
+    ctx.save_config()
+    if not _sessdata(ctx):
+        raise RuntimeError(_t(lang, "acc.need_login"))
+    data = _get_json("https://api.bilibili.com/x/web-interface/history/cursor?ps=30&type=archive", ctx=ctx)
+    if data.get("code") != 0:
+        raise RuntimeError(_t(lang, "history.none"))
+    raw = ((data.get("data") or {}).get("list")) or []
+    items = []
+    for entry in raw:
+        bvid = str(entry.get("history", {}).get("bvid") or entry.get("bvid") or "")
+        if not bvid:
+            continue
+        items.append(
+            _video_item(
+                bvid,
+                str(entry.get("title") or ""),
+                str(entry.get("cover") or ""),
+                str(entry.get("author_name") or ""),
+                int(entry.get("duration") or 0),
+                _fmt_count((entry.get("stat") or {}).get("view")),
+            )
+        )
+    return {"items": items, "count": len(items)}
+
+
+@plugin.action("detail")
+def detail(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
+    lang = _lang(values or {}, ctx)
+    ctx.save_config()
+    bvid = str(values.get("bvid") or "").strip()
+    if not bvid:
+        raise ValueError(_t(lang, "play.no_target"))
+    try:
+        info = _view_info(bvid, ctx)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(_t(lang, "detail.failed", error=str(exc))) from exc
+    stat = info.get("stat") or {}
+    return {
+        "bvid": bvid,
+        "title": str(info.get("title") or ""),
+        "desc": str(info.get("desc") or "")[:800],
+        "cover": _cover(info.get("pic") or ""),
+        "author": str((info.get("owner") or {}).get("name") or ""),
+        "author_face": _cover((info.get("owner") or {}).get("face") or ""),
+        "duration_ms": int(info.get("duration") or 0) * 1000,
+        "pubdate": int(info.get("pubdate") or 0),
+        "stat": {
+            "view": _fmt_count(stat.get("view")),
+            "danmaku": _fmt_count(stat.get("danmaku")),
+            "like": _fmt_count(stat.get("like")),
+            "coin": _fmt_count(stat.get("coin")),
+            "favorite": _fmt_count(stat.get("favorite")),
+            "reply": _fmt_count(stat.get("reply")),
+        },
+        "pages": [
+            {"page": int(item.get("page") or 0), "cid": str(item.get("cid") or ""), "part": str(item.get("part") or "")}
+            for item in (info.get("pages") or [])
+        ],
+    }
+
+
+def _progress_path(ctx: PluginContext) -> Path:
+    folder = ctx.data_dir / "progress"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / "progress.json"
+
+
+@plugin.action("progress")
+def progress(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
+    """读写观看进度（继续播放）。"""
+    path = _progress_path(ctx)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    bvid = str(values.get("bvid") or "").strip()
+    if not bvid:
+        return {"items": data}
+    seconds = values.get("seconds")
+    if seconds is None:
+        return {"bvid": bvid, "seconds": float(data.get(bvid) or 0)}
+    try:
+        value = max(0.0, float(seconds))
+    except (TypeError, ValueError):
+        value = 0.0
+    if value < 5:
+        data.pop(bvid, None)
+    else:
+        data[bvid] = round(value, 1)
+    try:
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return {"bvid": bvid, "seconds": value}
