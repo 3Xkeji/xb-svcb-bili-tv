@@ -857,7 +857,17 @@ def _ensure_proxy(ctx: PluginContext, lang: str) -> int:
     python = getattr(ctx, "python_executable", None) or sys.executable
     try:
         subprocess.Popen(
-            [str(python), "-B", str(script), "--port-file", str(port_file)],
+            [
+                str(python),
+                "-B",
+                str(script),
+                "--port-file",
+                str(port_file),
+                "--idle-timeout",
+                "600",
+                "--max-lifetime",
+                "21600",
+            ],
             cwd=str(ctx.data_dir),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -1259,3 +1269,51 @@ def progress(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
     except OSError:
         pass
     return {"bvid": bvid, "seconds": value}
+
+
+# ------------------------------------------------------------- 进程清理
+
+def _kill_pid(pid: int) -> bool:
+    if pid <= 0 or pid == os.getpid():
+        return False
+    try:
+        completed = subprocess.run(
+            ["taskkill", "/PID", str(pid), "/T", "/F"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return completed.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _stop_proxy(ctx: PluginContext) -> bool:
+    state = _read_proxy_state(ctx)
+    pid = int(state.get("pid") or 0)
+    killed = _kill_pid(pid) if pid else False
+    try:
+        _proxy_state_path(ctx).unlink()
+    except OSError:
+        pass
+    return killed
+
+
+@plugin.action("shutdown")
+def shutdown(ctx: PluginContext, values: dict[str, Any]) -> dict[str, Any]:
+    """结束本地播放服务（页面关闭 / 用户点“结束后台”时调用）。"""
+    pid = int(_read_proxy_state(ctx).get("pid") or 0)
+    killed = _stop_proxy(ctx)
+    return {"ok": True, "killed": killed, "pid": pid}
+
+
+@plugin.on_disable
+def on_disable(ctx: PluginContext) -> None:
+    """禁用插件时立刻关掉本地代理，不留下 python 进程。"""
+    try:
+        _stop_proxy(ctx)
+    except Exception:  # noqa: BLE001
+        pass

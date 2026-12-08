@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -50,6 +51,36 @@ def _allowed(url: str) -> bool:
     return any(host.endswith(suffix) or host == suffix.lstrip(".") for suffix in ALLOWED_HOST_SUFFIXES)
 
 
+
+# ------------------------------------------------------------------ 生命周期
+#
+# 服务是常驻进程，但绝不能一直留着：没有请求超过 --idle-timeout 秒、
+# 或者活过 --max-lifetime 秒，就自己退出并清掉端口文件。
+
+_IDLE_TIMEOUT = 600.0
+_MAX_LIFETIME = 6 * 3600.0
+_LAST_REQUEST = time.time()
+_STARTED_AT = time.time()
+
+
+def _touch() -> None:
+    global _LAST_REQUEST
+    _LAST_REQUEST = time.time()
+
+
+def _watchdog(server: ThreadingHTTPServer) -> None:
+    while True:
+        time.sleep(2.0)
+        now = time.time()
+        idle = _IDLE_TIMEOUT > 0 and (now - _LAST_REQUEST) > _IDLE_TIMEOUT
+        expired = _MAX_LIFETIME > 0 and (now - _STARTED_AT) > _MAX_LIFETIME
+        if idle or expired:
+            try:
+                server.shutdown()
+            except Exception:  # noqa: BLE001
+                pass
+            return
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "BiliTvProxy/1.0"
 
@@ -62,6 +93,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges")
 
     def do_OPTIONS(self) -> None:  # noqa: N802
+        _touch()
         self.send_response(204)
         self._cors()
         self.end_headers()
@@ -131,11 +163,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> int:
+    global _IDLE_TIMEOUT, _MAX_LIFETIME, _SECRET
     parser = argparse.ArgumentParser(description="B 站电视本地播放代理")
     parser.add_argument("--port-file", required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--idle-timeout", type=float, default=600.0)
+    parser.add_argument("--max-lifetime", type=float, default=21600.0)
     args = parser.parse_args()
+    _IDLE_TIMEOUT = float(args.idle_timeout)
+    _MAX_LIFETIME = float(args.max_lifetime)
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.daemon_threads = True
@@ -143,6 +180,7 @@ def main() -> int:
     port_file = Path(args.port_file)
     port_file.parent.mkdir(parents=True, exist_ok=True)
     port_file.write_text(json.dumps({"port": port, "pid": os.getpid()}), encoding="utf-8")
+    threading.Thread(target=_watchdog, args=(server,), daemon=True).start()
     try:
         server.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:
